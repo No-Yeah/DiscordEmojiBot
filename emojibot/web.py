@@ -542,7 +542,9 @@ def activity():
 def activity_static(name):
     if name not in ACTIVITY_FILES:
         abort(404)
-    return send_from_directory(app.static_folder, name, max_age=3600)
+    # discord-sdk.js 는 버전이 고정돼 있어 7일 캐시, 나머지는 1시간
+    max_age = 604800 if name == "discord-sdk.js" else 3600
+    return send_from_directory(app.static_folder, name, max_age=max_age)
 
 
 @app.post("/activity/token")
