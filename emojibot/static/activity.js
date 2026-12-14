@@ -55,6 +55,22 @@ async function api(path, body) {
   return data;
 }
 
+// ---- 세션 캐시: 두 번째 열기부터 authorize→token 단계를 건너뜀 ----
+// 세션 만료(12시간)보다 1시간 짧게 저장해 토큰 만료 직전 오류를 방지한다.
+const _SES_KEY = "eb_ses";
+function _saveSes(token) {
+  try { localStorage.setItem(_SES_KEY, JSON.stringify({ t: token, x: Date.now() + 39600000 })); } catch(e) {}
+}
+function _loadSes() {
+  try {
+    const v = JSON.parse(localStorage.getItem(_SES_KEY));
+    if (v && v.x > Date.now()) return v.t;
+  } catch(e) {}
+  try { localStorage.removeItem(_SES_KEY); } catch(e) {}
+  return null;
+}
+function _clearSes() { try { localStorage.removeItem(_SES_KEY); } catch(e) {} }
+
 // ---- 시작: 디스코드 연결 + 로그인 ----
 async function start() {
   try {
@@ -64,6 +80,23 @@ async function start() {
   }
   try {
     await sdk.ready();
+
+    // 캐시된 세션으로 먼저 시도 → 유효하면 authorize/token 단계 생략
+    const cached = _loadSes();
+    if (cached) {
+      session = cached;
+      const groups = await api("/groups").then(d => d.groups).catch(() => null);
+      if (groups !== null) {
+        qEl.disabled = false;
+        setMode("home");
+        _renderHome(groups);
+        return;
+      }
+      session = "";
+      _clearSes();
+    }
+
+    // 전체 로그인 플로우 (처음 열거나 세션 만료 시)
     const { code } = await sdk.commands.authorize({
       client_id: app.dataset.client, response_type: "code", state: "", prompt: "none", scope: ["identify"],
     });
@@ -76,6 +109,7 @@ async function start() {
     if (!res.ok) throw new Error(data.error || "로그인하지 못했어요.");
     await sdk.commands.authenticate({ access_token: data.access_token });
     session = data.session;
+    _saveSes(session);
     qEl.disabled = false;
     showHome();
   } catch (e) {
@@ -109,23 +143,27 @@ async function showHome() {
   try {
     const { groups } = await api("/groups");
     if (my !== seq) return;
-    if (!groups.length) return note("아직 등록된 이모티콘이 없어요.");
-    listEl.replaceChildren(el("div", { className: "tiles" }, ...groups.map((g) => {
-      const covers = g.covers.length >= 4 ? g.covers.slice(0, 4) : g.covers.slice(0, 1);
-      const quad = covers.length
-        ? el("div", { className: "quad" + (covers.length === 1 ? " one" : "") },
-          ...covers.map((f) => el("img", { src: img(f), alt: "", loading: "lazy" })))
-        : el("div", { className: "quad one" }, el("span", { className: "empty-star", textContent: "★" }));
-      const mark = { s: "★ ", f: "🔥 " }[g.key] || "";
-      const btn = el("button", { type: "button", className: "tile" + ({ s: " star", f: " hot" }[g.key] || "") },
-        quad, el("b", { textContent: mark + g.name }), el("span", { textContent: `${g.count}개` }));
-      btn.setAttribute("aria-label", `${g.name} 그룹 열기, ${g.count}개`);
-      btn.addEventListener("click", () => showGroup(g));
-      return btn;
-    })));
+    _renderHome(groups);
   } catch (e) {
     note(e.message);
   }
+}
+
+function _renderHome(groups) {
+  if (!groups.length) return note("아직 등록된 이모티콘이 없어요.");
+  listEl.replaceChildren(el("div", { className: "tiles" }, ...groups.map((g) => {
+    const covers = g.covers.length >= 4 ? g.covers.slice(0, 4) : g.covers.slice(0, 1);
+    const quad = covers.length
+      ? el("div", { className: "quad" + (covers.length === 1 ? " one" : "") },
+        ...covers.map((f) => el("img", { src: img(f), alt: "", loading: "lazy" })))
+      : el("div", { className: "quad one" }, el("span", { className: "empty-star", textContent: "★" }));
+    const mark = { s: "★ ", f: "🔥 " }[g.key] || "";
+    const btn = el("button", { type: "button", className: "tile" + ({ s: " star", f: " hot" }[g.key] || "") },
+      quad, el("b", { textContent: mark + g.name }), el("span", { textContent: `${g.count}개` }));
+    btn.setAttribute("aria-label", `${g.name} 그룹 열기, ${g.count}개`);
+    btn.addEventListener("click", () => showGroup(g));
+    return btn;
+  })));
 }
 
 // ---- 화면 2: 그룹의 모든 팩·이모티콘 ----
@@ -177,7 +215,26 @@ function render(items, byPack) {
     el("div", { className: "grid" }, ...rows.map(cell)))));
   packsEl.replaceChildren(...(packs.size > 1 ? [...packs.keys()] : []).map((name, i) => {
     const b = el("button", { type: "button", textContent: name });
-    b.addEventListener("click", () => document.getElementById(`pack-${i}`).scrollIntoView({ behavior: "smooth" }));
+    b.addEventListener("click", () => {
+      const target = document.getElementById(`pack-${i}`);
+      if (!target) return;
+      // scrollIntoView inside Discord's mobile WebView (iframe) is unreliable.
+      // Walk up to find the actual scrollable container and scroll it directly.
+      let scroller = target.parentElement;
+      while (scroller && scroller !== document.body) {
+        const { overflowY } = getComputedStyle(scroller);
+        if (overflowY === "auto" || overflowY === "scroll") break;
+        scroller = scroller.parentElement;
+      }
+      if (scroller && scroller !== document.body) {
+        const offset = target.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+        scroller.scrollTo({ top: offset - 8, behavior: "smooth" });
+      } else {
+        // 폴백: 창 단위 스크롤
+        const offset = target.getBoundingClientRect().top + window.scrollY;
+        window.scrollTo({ top: offset - 8, behavior: "smooth" });
+      }
+    });
     return b;
   }));
 }
