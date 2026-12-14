@@ -14,13 +14,15 @@ from . import core, db
 
 app = Flask(__name__)
 app.secret_key = os.environ["SECRET_KEY"]
-if os.environ.get("TRUST_PROXY") == "1":
-    # HTTPS 리버스 프록시(Caddy 등) 뒤: 실제 접속 IP를 X-Forwarded-For 에서 읽는다 (로그인 잠금용)
+_https = os.environ.get("TRUST_PROXY") == "1"
+if _https:
+    # HTTPS 리버스 프록시(nginx 등) 뒤: 실제 접속 IP를 X-Forwarded-For 에서 읽는다 (로그인 잠금용)
     from werkzeug.middleware.proxy_fix import ProxyFix
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 app.config.update(
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=_https,  # HTTPS 환경에서만 Secure 플래그 활성화
     MAX_CONTENT_LENGTH=12 * 1024 * 1024,
     PERMANENT_SESSION_LIFETIME=timedelta(hours=12),
 )
