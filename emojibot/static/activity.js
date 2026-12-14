@@ -218,22 +218,12 @@ function render(items, byPack) {
     b.addEventListener("click", () => {
       const target = document.getElementById(`pack-${i}`);
       if (!target) return;
-      // scrollIntoView inside Discord's mobile WebView (iframe) is unreliable.
-      // Walk up to find the actual scrollable container and scroll it directly.
-      let scroller = target.parentElement;
-      while (scroller && scroller !== document.body) {
-        const { overflowY } = getComputedStyle(scroller);
-        if (overflowY === "auto" || overflowY === "scroll") break;
-        scroller = scroller.parentElement;
-      }
-      if (scroller && scroller !== document.body) {
-        const offset = target.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
-        scroller.scrollTo({ top: offset - 8, behavior: "smooth" });
-      } else {
-        // 폴백: 창 단위 스크롤
-        const offset = target.getBoundingClientRect().top + window.scrollY;
-        window.scrollTo({ top: offset - 8, behavior: "smooth" });
-      }
+      // sticky 헤더 높이를 빼야 섹션이 헤더 아래에 나타난다.
+      // (scrollIntoView는 Discord 모바일 WebView iframe에서 불안정, window.scrollTo 사용)
+      const bar = document.querySelector("header.bar");
+      const barH = bar ? bar.offsetHeight : 110;
+      const y = target.getBoundingClientRect().top + window.scrollY - barH - 4;
+      window.scrollTo({ top: Math.max(0, y), behavior: "smooth" });
     });
     return b;
   }));
