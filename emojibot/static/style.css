@@ -254,6 +254,9 @@ textarea:focus { border-color: var(--lilac); outline: none; }
 tr.pk-off td { opacity: .5; }
 .pk-actions { flex-wrap: wrap; }
 .pk-actions .spacer { flex: 1; }
+/* 등록 후 닫기 토글 · 완료 상태 */
+.pk-toggle[aria-pressed="true"] { background: var(--blue); color: #1d2160; }
+.pk-done { background: var(--green) !important; color: #1d2160 !important; cursor: default; }
 a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 .filter-chip { background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1.5px var(--line); }
 .filter-chip[aria-pressed="true"] { background: var(--green); color: #1d2160; box-shadow: none; }
