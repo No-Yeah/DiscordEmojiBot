@@ -390,7 +390,25 @@ if (pk) {
     btn.disabled = false;
     btn.textContent = "불러오기";
   });
-  $("pk-back").addEventListener("click", () => showStep(1));
+  // 등록 버튼·취소 버튼을 초기 상태로 되돌린다 (뒤로 가기·닫기 시 호출)
+  function resetActions() {
+    pk.querySelectorAll("[data-pk]").forEach((b) => {
+      b.disabled = false;
+      b.classList.remove("pk-done");
+      if (b.dataset.pk === "all") b.textContent = "전체 등록";
+      else if (b.dataset.pk === "only") b.textContent = "체크한 것만 등록";
+      else if (b.dataset.pk === "except") b.textContent = "체크한 것 빼고 등록";
+    });
+    $("pk-cancel").textContent = "취소";
+  }
+
+  // 등록 후 닫기 토글
+  $("pk-auto-close").addEventListener("click", () => {
+    const ac = $("pk-auto-close");
+    ac.setAttribute("aria-pressed", ac.getAttribute("aria-pressed") === "true" ? "false" : "true");
+  });
+
+  $("pk-back").addEventListener("click", () => { resetActions(); showStep(1); });
 
   // 한 팩씩 차례로 등록한다 (오래 걸려도 끊기지 않고, 줄마다 진행 상황이 보인다)
   pk.querySelectorAll("[data-pk]").forEach((btn) => btn.addEventListener("click", async () => {
@@ -442,8 +460,16 @@ if (pk) {
     const doneCount = targets.filter((x) => x.done).length;
     const failed = targets.filter((x) => !x.done && !stopRequested).length;
     if (!failed && !stopRequested) {
-      // 전부 성공: 대화상자를 닫으면 close 핸들러가 목록을 새로고침한다
-      pk.close();
+      if ($("pk-auto-close").getAttribute("aria-pressed") === "true") {
+        // 등록 후 닫기 켬: 바로 닫고 목록 새로고침
+        pk.close();
+      } else {
+        // 등록 후 닫기 끔: 클릭한 버튼 → 초록 완료 표시, 취소 → 확인
+        btn.disabled = true;
+        btn.classList.add("pk-done");
+        btn.textContent = "✓ 완료";
+        $("pk-cancel").textContent = "확인";
+      }
     } else {
       toast(`등록 완료 ${doneCount}개` + (failed ? `, 실패 ${failed}개 (이름을 고쳐 다시 등록할 수 있어요)` : `, 취소 ${targets.length - doneCount}개`), failed > 0);
     }
@@ -456,6 +482,8 @@ if (pk) {
   pk.addEventListener("close", () => {
     if (registered) reloadWith(`팩 ${registered}개를 등록했습니다.`);
     showStep(1);
+    resetActions();
+    $("pk-auto-close").setAttribute("aria-pressed", "false");
     items = []; rowsEl.replaceChildren();
   });
   pk.addEventListener("cancel", (e) => { if (running) { e.preventDefault(); stopRequested = true; } });
