@@ -439,8 +439,14 @@ if (pk) {
     running = false;
     actionBtns.forEach((b) => { b.disabled = false; });
     syncAll();
+    const doneCount = targets.filter((x) => x.done).length;
     const failed = targets.filter((x) => !x.done && !stopRequested).length;
-    toast(`등록 완료 ${targets.filter((x) => x.done).length}개` + (failed ? `, 실패 ${failed}개 (이름을 고쳐 다시 등록할 수 있어요)` : ""), failed > 0);
+    if (!failed && !stopRequested) {
+      // 전부 성공: 대화상자를 닫으면 close 핸들러가 목록을 새로고침한다
+      pk.close();
+    } else {
+      toast(`등록 완료 ${doneCount}개` + (failed ? `, 실패 ${failed}개 (이름을 고쳐 다시 등록할 수 있어요)` : `, 취소 ${targets.length - doneCount}개`), failed > 0);
+    }
   }));
 
   $("pk-cancel").addEventListener("click", () => {
